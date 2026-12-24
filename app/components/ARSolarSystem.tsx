@@ -1,4 +1,3 @@
-
 "use client"
 
 import { useEffect, useRef, useState } from "react"
@@ -35,8 +34,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "88 Earth days",
     dayLength: "58.6 Earth days",
     moons: "0",
-    description:
-      "The smallest planet and the closest planet to the Sun. Its surface is covered with craters.",
+    description: "The smallest planet and the closest planet to the Sun. Its surface is covered with craters.",
   },
   {
     name: "Venus",
@@ -51,8 +49,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "225 Earth days",
     dayLength: "243 Earth days",
     moons: "0",
-    description:
-      "Venus has a thick atmosphere and is the hottest planet in our Solar System.",
+    description: "Venus has a thick atmosphere and is the hottest planet in our Solar System.",
   },
   {
     name: "Earth",
@@ -67,8 +64,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "365.25 days",
     dayLength: "24 hours",
     moons: "1",
-    description:
-      "Our home planet. Earth has liquid water on its surface and supports known life.",
+    description: "Our home planet. Earth has liquid water on its surface and supports known life.",
   },
   {
     name: "Mars",
@@ -83,8 +79,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "687 Earth days",
     dayLength: "24.6 hours",
     moons: "2",
-    description:
-      "The Red Planet has a rocky surface, giant volcanoes and ancient valleys.",
+    description: "The Red Planet has a rocky surface, giant volcanoes and ancient valleys.",
   },
   {
     name: "Jupiter",
@@ -99,8 +94,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "11.86 Earth years",
     dayLength: "9.9 hours",
     moons: "95 confirmed",
-    description:
-      "The largest planet. Jupiter is a gas giant famous for its Great Red Spot.",
+    description: "The largest planet. Jupiter is a gas giant famous for its Great Red Spot.",
   },
   {
     name: "Saturn",
@@ -115,8 +109,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "29.45 Earth years",
     dayLength: "About 10.7 hours",
     moons: "274 confirmed",
-    description:
-      "A gas giant famous for its spectacular ring system made mostly of ice and rock.",
+    description: "A gas giant famous for its spectacular ring system made mostly of ice and rock.",
   },
   {
     name: "Uranus",
@@ -131,8 +124,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "84 Earth years",
     dayLength: "About 17.2 hours",
     moons: "28 known",
-    description:
-      "An ice giant that rotates on its side and has a cold blue-green atmosphere.",
+    description: "An ice giant that rotates on its side and has a cold blue-green atmosphere.",
   },
   {
     name: "Neptune",
@@ -147,8 +139,7 @@ const PLANETS: PlanetInfo[] = [
     orbitalPeriod: "165 Earth years",
     dayLength: "About 16 hours",
     moons: "16 known",
-    description:
-      "The farthest planet from the Sun, known for its deep blue color and strong winds.",
+    description: "The farthest planet from the Sun, known for its deep blue color and strong winds.",
   },
 ]
 
@@ -156,6 +147,39 @@ const TEXTURE_BASE =
   "https://raw.githubusercontent.com/JiayuanZhu/solar-system-viz/main/textures/"
 
 const SOLAR_SYSTEM_SCALE = 0.030
+
+const SOLAR_QUIZ = [
+  {
+    question: "Which is the largest planet in our Solar System?",
+    options: ["Earth", "Jupiter", "Saturn", "Neptune"],
+    answer: 1,
+    explanation: "Jupiter is the largest planet in our Solar System.",
+  },
+  {
+    question: "Which planet is known as the Red Planet?",
+    options: ["Venus", "Mercury", "Mars", "Uranus"],
+    answer: 2,
+    explanation: "Mars looks reddish because of iron oxide on its surface.",
+  },
+  {
+    question: "Which planet has the most prominent ring system?",
+    options: ["Earth", "Saturn", "Mars", "Mercury"],
+    answer: 1,
+    explanation: "Saturn is famous for its large and bright ring system.",
+  },
+  {
+    question: "Which planet is our home?",
+    options: ["Venus", "Earth", "Jupiter", "Neptune"],
+    answer: 1,
+    explanation: "Earth is our home planet and the only world known to support life.",
+  },
+  {
+    question: "Which planet is closest to the Sun?",
+    options: ["Mercury", "Venus", "Earth", "Mars"],
+    answer: 0,
+    explanation: "Mercury is the closest planet to the Sun.",
+  },
+]
 
 function setTextureColorSpace(texture: THREE.Texture) {
   const modernColorSpace = (THREE as any).SRGBColorSpace
@@ -211,21 +235,124 @@ export default function ARSolarSystem() {
   const mindarRef = useRef<any>(null)
   const disposableRef = useRef<any[]>([])
   const planetMapRef = useRef<Map<string, THREE.Mesh>>(new Map())
+  const moonOrbitGroupsRef = useRef<THREE.Group[]>([])
 
   const pausedRef = useRef(false)
   const speedRef = useRef(1)
   const targetFoundRef = useRef(false)
+  const solarGroupRef = useRef<THREE.Group | null>(null)
+  const zoomRef = useRef(1)
+
+  // VOICE REFS
+  const speechRef = useRef<SpeechSynthesisUtterance | null>(null)
+  const speechSupportedRef = useRef(false)
 
   const [started, setStarted] = useState(false)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState("")
   const [status, setStatus] = useState("Ready to start AR")
+  const [targetFound, setTargetFound] = useState(false)
+  const [zoom, setZoom] = useState(1)
 
   const [selectedPlanet, setSelectedPlanet] =
     useState<PlanetInfo | null>(null)
 
   const [paused, setPaused] = useState(false)
   const [speed, setSpeed] = useState(1)
+
+  // VOICE STATE
+  const [isSpeaking, setIsSpeaking] = useState(false)
+  const [voiceError, setVoiceError] = useState("")
+
+  // QUIZ STATES
+  const [quizOpen, setQuizOpen] = useState(false)
+  const [quizIndex, setQuizIndex] = useState(0)
+  const [quizScore, setQuizScore] = useState(0)
+  const [quizAnswer, setQuizAnswer] = useState<number | null>(null)
+  const [quizFinished, setQuizFinished] = useState(false)
+
+  // CHECK BROWSER VOICE SUPPORT
+  useEffect(() => {
+    speechSupportedRef.current =
+      typeof window !== "undefined" &&
+      "speechSynthesis" in window &&
+      "SpeechSynthesisUtterance" in window
+
+    return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel()
+      }
+    }
+  }, [])
+
+  // STOP VOICE
+  const stopVoice = () => {
+    if (typeof window !== "undefined" && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel()
+    }
+
+    speechRef.current = null
+    setIsSpeaking(false)
+  }
+
+  // PLAY PLANET VOICE EXPLANATION
+  const speakPlanet = (planet: PlanetInfo) => {
+    if (!speechSupportedRef.current) {
+      setVoiceError(
+        "Voice explanation is not supported in this browser."
+      )
+      return
+    }
+
+    stopVoice()
+    setVoiceError("")
+
+    const explanation =
+      `Let's explore ${planet.name}. ` +
+      `${planet.description} ` +
+      `Its diameter is ${planet.diameter}. ` +
+      `It is approximately ${planet.distanceText} from the Sun. ` +
+      `It takes ${planet.orbitalPeriod} to complete one orbit around the Sun. ` +
+      `One day on ${planet.name} lasts ${planet.dayLength}. ` +
+      `It has ${planet.moons} moons. ` +
+      `That is an interesting fact about ${planet.name}.`
+
+    const utterance = new SpeechSynthesisUtterance(explanation)
+
+    utterance.lang = "en-US"
+    utterance.rate = 0.9
+    utterance.pitch = 1
+    utterance.volume = 1
+
+    utterance.onstart = () => {
+      setIsSpeaking(true)
+      setVoiceError("")
+    }
+
+    utterance.onend = () => {
+      setIsSpeaking(false)
+      speechRef.current = null
+    }
+
+    utterance.onerror = (event) => {
+      setIsSpeaking(false)
+      speechRef.current = null
+
+      if (event.error !== "canceled" && event.error !== "interrupted") {
+        setVoiceError("Unable to play voice explanation. Please try again.")
+      }
+    }
+
+    speechRef.current = utterance
+    window.speechSynthesis.speak(utterance)
+  }
+
+  // STOP VOICE WHEN PLANET CHANGES
+  useEffect(() => {
+    stopVoice()
+    setVoiceError("")
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedPlanet?.name])
 
   useEffect(() => {
     pausedRef.current = paused
@@ -235,6 +362,22 @@ export default function ARSolarSystem() {
     speedRef.current = speed
   }, [speed])
 
+  // SELECTED PLANET HIGHLIGHT
+  useEffect(() => {
+    planetMapRef.current.forEach((mesh, name) => {
+      const material = mesh.material as THREE.MeshStandardMaterial
+
+      if (material && "emissive" in material) {
+        material.emissive.set(
+          selectedPlanet?.name === name ? "#4aa8ff" : "#000000"
+        )
+
+        material.emissiveIntensity =
+          selectedPlanet?.name === name ? 0.8 : 0
+      }
+    })
+  }, [selectedPlanet])
+
   const disposeObjects = () => {
     disposableRef.current.forEach((item) => {
       item?.dispose?.()
@@ -242,6 +385,7 @@ export default function ARSolarSystem() {
 
     disposableRef.current = []
     planetMapRef.current.clear()
+    moonOrbitGroupsRef.current = []
   }
 
   // START AR
@@ -257,12 +401,18 @@ export default function ARSolarSystem() {
       setLoading(true)
       setError("")
       setSelectedPlanet(null)
+      stopVoice()
       setPaused(false)
       setSpeed(1)
 
       pausedRef.current = false
       speedRef.current = 1
       targetFoundRef.current = false
+
+      setTargetFound(false)
+
+      zoomRef.current = 1
+      setZoom(1)
 
       setStatus("Loading AR engine...")
 
@@ -288,7 +438,6 @@ export default function ARSolarSystem() {
         )
       }
 
-      // Dynamically load MindAR in browser
       const { MindARThree } = await import(
         "mind-ar/dist/mindar-image-three.prod.js"
       )
@@ -304,21 +453,22 @@ export default function ARSolarSystem() {
 
       const { renderer, scene, camera } = mindar
 
-      // IMPORTANT: Transparent Three.js scene
       scene.background = null
 
       renderer.setClearColor(0x000000, 0)
       renderer.setClearAlpha(0)
 
-      renderer.domElement.style.position = "absolute"
-      renderer.domElement.style.top = "0"
-      renderer.domElement.style.left = "0"
-      renderer.domElement.style.width = "100%"
-      renderer.domElement.style.height = "100%"
-      renderer.domElement.style.zIndex = "2"
-      renderer.domElement.style.background = "transparent"
+      Object.assign(renderer.domElement.style, {
+        position: "absolute",
+        top: "0",
+        left: "0",
+        width: "100%",
+        height: "100%",
+        zIndex: "2",
+        background: "transparent",
+      })
 
-      // IMAGE TARGET ANCHOR
+      // IMAGE TARGET
       const anchor = mindar.addAnchor(0)
 
       const solarGroup = new THREE.Group()
@@ -329,12 +479,15 @@ export default function ARSolarSystem() {
       solarGroup.position.set(0, 0, 0)
       solarGroup.rotation.set(0, 0, 0)
 
-      // Hide until target is detected
+      solarGroupRef.current = solarGroup
+      zoomRef.current = 1
+
       solarGroup.visible = false
 
       anchor.onTargetFound = () => {
         solarGroup.visible = true
         targetFoundRef.current = true
+        setTargetFound(true)
 
         setStatus(
           "Target detected! Solar System is visible."
@@ -344,8 +497,10 @@ export default function ARSolarSystem() {
       anchor.onTargetLost = () => {
         solarGroup.visible = false
         targetFoundRef.current = false
+        setTargetFound(false)
 
         setSelectedPlanet(null)
+        stopVoice()
 
         setStatus(
           "Target lost. Show the target image again."
@@ -464,7 +619,7 @@ export default function ARSolarSystem() {
 
       resources.push(sunGlowGeometry, sunGlowMaterial)
 
-      // ATMOSPHERE SETTINGS
+      // ATMOSPHERE
       const atmosphereSettings: Record<
         string,
         { color: string; intensity: number }
@@ -480,10 +635,13 @@ export default function ARSolarSystem() {
 
       const planetGroups: THREE.Group[] = []
       const planetMeshes: THREE.Mesh[] = []
+      const moonOrbitGroups: THREE.Group[] = []
 
-      // CREATE 8 PLANETS
+      moonOrbitGroupsRef.current = moonOrbitGroups
+
+      // CREATE PLANETS
       PLANETS.forEach((data) => {
-        // ORBIT PATH
+        // PLANET ORBIT PATH
         const orbitGeometry = new THREE.RingGeometry(
           data.distance - 0.045,
           data.distance + 0.045,
@@ -798,6 +956,132 @@ export default function ARSolarSystem() {
             )
           )
         }
+
+        // MOON VISUALIZATION
+        const moonDefinitions: Record<
+          string,
+          {
+            name: string
+            distance: number
+            size: number
+            color: string
+          }[]
+        > = {
+          Earth: [
+            {
+              name: "Moon",
+              distance: data.size * 1.75,
+              size: 0.34,
+              color: "#d8dce5",
+            },
+          ],
+          Jupiter: [
+            {
+              name: "Io",
+              distance: data.size * 1.55,
+              size: 0.24,
+              color: "#e9c77b",
+            },
+            {
+              name: "Europa",
+              distance: data.size * 1.95,
+              size: 0.19,
+              color: "#d8c9a8",
+            },
+            {
+              name: "Ganymede",
+              distance: data.size * 2.35,
+              size: 0.31,
+              color: "#a99b87",
+            },
+            {
+              name: "Callisto",
+              distance: data.size * 2.8,
+              size: 0.28,
+              color: "#77716b",
+            },
+          ],
+          Saturn: [
+            {
+              name: "Titan",
+              distance: data.size * 1.75,
+              size: 0.30,
+              color: "#d9ae65",
+            },
+            {
+              name: "Enceladus",
+              distance: data.size * 2.25,
+              size: 0.16,
+              color: "#e8f1f5",
+            },
+          ],
+        }
+
+        const moons = moonDefinitions[data.name]
+
+        if (moons) {
+          const moonOrbit = new THREE.Group()
+
+          planet.add(moonOrbit)
+          moonOrbitGroups.push(moonOrbit)
+
+          moons.forEach((moonData, moonIndex) => {
+            const moonOrbitLineGeometry = new THREE.RingGeometry(
+              moonData.distance - 0.012,
+              moonData.distance + 0.012,
+              64
+            )
+
+            const moonOrbitLineMaterial = new THREE.MeshBasicMaterial({
+              color: "#cbd5e1",
+              transparent: true,
+              opacity: 0.32,
+              side: THREE.DoubleSide,
+              depthWrite: false,
+            })
+
+            const moonOrbitLine = new THREE.Mesh(
+              moonOrbitLineGeometry,
+              moonOrbitLineMaterial
+            )
+
+            moonOrbitLine.rotation.x = Math.PI / 2
+            moonOrbit.add(moonOrbitLine)
+
+            const moonGeometry = new THREE.SphereGeometry(
+              moonData.size,
+              20,
+              20
+            )
+
+            const moonMaterial = new THREE.MeshStandardMaterial({
+              color: moonData.color,
+              roughness: 0.95,
+            })
+
+            const moonMesh = new THREE.Mesh(
+              moonGeometry,
+              moonMaterial
+            )
+
+            moonMesh.position.set(
+              moonData.distance,
+              moonIndex % 2 === 0 ? 0.08 : -0.08,
+              0
+            )
+
+            moonMesh.userData.moonName = moonData.name
+
+            moonOrbit.add(moonMesh)
+
+            resources.push(
+              moonOrbitLineGeometry,
+              moonOrbitLineMaterial,
+              moonGeometry,
+              moonMaterial
+            )
+          })
+        }
       })
 
       // START CAMERA AND AR TRACKING
@@ -805,8 +1089,7 @@ export default function ARSolarSystem() {
 
       await mindar.start()
 
-      // IMPORTANT: APPLY CAMERA VIDEO STYLING
-      // MindAR creates the video element during start()
+      // CAMERA VIDEO
       const video =
         containerRef.current?.querySelector("video")
 
@@ -830,7 +1113,7 @@ export default function ARSolarSystem() {
         )
       }
 
-      // ENSURE TRANSPARENT CANVAS IS ABOVE VIDEO
+      // TRANSPARENT CANVAS
       Object.assign(renderer.domElement.style, {
         position: "absolute",
         top: "0",
@@ -897,6 +1180,7 @@ export default function ARSolarSystem() {
           stars.rotation.z +=
             0.00015 * currentSpeed
 
+          // PLANET ORBIT
           planetGroups.forEach((group, index) => {
             group.rotation.z +=
               PLANETS[index].orbitSpeed *
@@ -904,11 +1188,18 @@ export default function ARSolarSystem() {
               currentSpeed
           })
 
+          // PLANET SELF ROTATION
           planetMeshes.forEach((planet, index) => {
             planet.rotation.y +=
               PLANETS[index].rotationSpeed *
               0.002 *
               currentSpeed
+          })
+
+          // MOON ORBITS
+          moonOrbitGroups.forEach((moonOrbit, index) => {
+            moonOrbit.rotation.y +=
+              (0.006 + index * 0.0015) * currentSpeed
           })
         }
 
@@ -934,13 +1225,36 @@ export default function ARSolarSystem() {
     } catch (err: unknown) {
       console.error("AR ERROR:", err)
 
+      const cameraError = err as {
+        name?: string
+        message?: string
+      }
+
+      const cameraErrorMessages: Record<string, string> = {
+        NotAllowedError:
+          "Camera permission was denied. Allow camera access in your browser settings and try again.",
+        PermissionDeniedError:
+          "Camera permission was denied. Allow camera access in your browser settings and try again.",
+        NotFoundError:
+          "No camera was found on this device. Connect or enable a camera and try again.",
+        NotReadableError:
+          "The camera is busy or unavailable. Close other apps using the camera and try again.",
+        OverconstrainedError:
+          "The camera does not support the requested settings. Try another camera or browser.",
+        SecurityError:
+          "Camera access is blocked. Open this page using HTTPS or localhost.",
+      }
+
       setError(
-        err instanceof Error
-          ? `${err.name}: ${err.message}`
-          : String(err)
+        cameraErrorMessages[cameraError?.name ?? ""] ??
+          (cameraError?.message
+            ? `${cameraError.name ?? "AR Error"}: ${cameraError.message}`
+            : String(err))
       )
 
-      setStatus("AR could not start")
+      setStatus(
+        "Camera or AR setup failed. Check the message above and try again."
+      )
 
       if (mindar) {
         try {
@@ -959,7 +1273,9 @@ export default function ARSolarSystem() {
       })
 
       mindarRef.current = null
+      solarGroupRef.current = null
       planetMapRef.current.clear()
+      moonOrbitGroupsRef.current = []
       targetFoundRef.current = false
 
       setStarted(false)
@@ -970,6 +1286,8 @@ export default function ARSolarSystem() {
 
   // STOP AR
   const stopAR = async () => {
+    stopVoice()
+
     const mindar = mindarRef.current
 
     targetFoundRef.current = false
@@ -984,11 +1302,32 @@ export default function ARSolarSystem() {
     }
 
     mindarRef.current = null
+    solarGroupRef.current = null
+
+    setTargetFound(false)
 
     disposeObjects()
 
     setStarted(false)
+    setTargetFound(false)
+    setZoom(1)
+
+    zoomRef.current = 1
+
     setSelectedPlanet(null)
+
+    setQuizOpen(false)
+    setQuizAnswer(null)
+    setQuizFinished(false)
+    setQuizIndex(0)
+    setQuizScore(0)
+
+    pausedRef.current = false
+    setPaused(false)
+
+    speedRef.current = 1
+    setSpeed(1)
+
     setError("")
     setStatus("AR stopped")
   }
@@ -996,6 +1335,10 @@ export default function ARSolarSystem() {
   // CLEANUP
   useEffect(() => {
     return () => {
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        window.speechSynthesis.cancel()
+      }
+
       const mindar = mindarRef.current
 
       if (mindar) {
@@ -1009,6 +1352,7 @@ export default function ARSolarSystem() {
       disposeObjects()
 
       mindarRef.current = null
+      solarGroupRef.current = null
       targetFoundRef.current = false
     }
   }, [])
@@ -1025,8 +1369,89 @@ export default function ARSolarSystem() {
     }
   }
 
+  // ZOOM CONTROLS
+  const changeZoom = (direction: "in" | "out") => {
+    const nextZoom =
+      direction === "in"
+        ? Math.min(
+            2.5,
+            Number((zoomRef.current + 0.2).toFixed(2))
+          )
+        : Math.max(
+            0.6,
+            Number((zoomRef.current - 0.2).toFixed(2))
+          )
+
+    zoomRef.current = nextZoom
+    setZoom(nextZoom)
+
+    if (solarGroupRef.current) {
+      solarGroupRef.current.scale.setScalar(
+        SOLAR_SYSTEM_SCALE * nextZoom
+      )
+    }
+  }
+
+  // MANUAL ROTATION
+  const rotateSolarSystem = (
+    direction: "left" | "right"
+  ) => {
+    const group = solarGroupRef.current
+
+    if (!group) return
+
+    group.rotation.y +=
+      direction === "left" ? -0.18 : 0.18
+  }
+
+  // RESET CONTROLS
   const resetControls = () => {
     setSelectedPlanet(null)
+    stopVoice()
+
+    zoomRef.current = 1
+    setZoom(1)
+
+    pausedRef.current = false
+    setPaused(false)
+
+    speedRef.current = 1
+    setSpeed(1)
+
+    if (solarGroupRef.current) {
+      solarGroupRef.current.scale.setScalar(
+        SOLAR_SYSTEM_SCALE
+      )
+
+      solarGroupRef.current.rotation.set(0, 0, 0)
+    }
+  }
+
+  // QUIZ FUNCTIONS
+  const answerQuiz = (optionIndex: number) => {
+    if (quizAnswer !== null || quizFinished) return
+
+    setQuizAnswer(optionIndex)
+
+    if (optionIndex === SOLAR_QUIZ[quizIndex].answer) {
+      setQuizScore((score) => score + 1)
+    }
+  }
+
+  const nextQuizQuestion = () => {
+    if (quizIndex < SOLAR_QUIZ.length - 1) {
+      setQuizIndex((index) => index + 1)
+      setQuizAnswer(null)
+    } else {
+      setQuizFinished(true)
+    }
+  }
+
+  const resetQuiz = () => {
+    setQuizIndex(0)
+    setQuizScore(0)
+    setQuizAnswer(null)
+    setQuizFinished(false)
   }
 
   return (
@@ -1041,7 +1466,21 @@ export default function ARSolarSystem() {
         fontFamily: "Arial, sans-serif",
       }}
     >
-      {/* CAMERA AND TRANSPARENT 3D CANVAS */}
+      <style>{`
+        @keyframes scanLine {
+          0%, 100% {
+            transform: translateY(-58px);
+            opacity: 0.45;
+          }
+
+          50% {
+            transform: translateY(58px);
+            opacity: 1;
+          }
+        }
+      `}</style>
+
+      {/* CAMERA AND 3D CANVAS */}
       <div
         ref={containerRef}
         style={{
@@ -1118,6 +1557,31 @@ export default function ARSolarSystem() {
         )}
       </div>
 
+      {/* QUIZ BUTTON */}
+      {started && (
+        <div
+          style={{
+            position: "absolute",
+            top: 108,
+            right: 14,
+            zIndex: 21,
+          }}
+        >
+          <button
+            onClick={() => {
+              setQuizOpen((open) => !open)
+
+              if (!quizOpen) {
+                resetQuiz()
+              }
+            }}
+            style={buttonStyle("#6d28d9")}
+          >
+            {quizOpen ? "Close Quiz" : "Solar Quiz"}
+          </button>
+        </div>
+      )}
+
       {/* PLANET SELECTOR */}
       {started && (
         <div
@@ -1169,6 +1633,7 @@ export default function ARSolarSystem() {
               <span style={{ color: planet.color }}>
                 ●{" "}
               </span>
+
               {planet.name}
             </button>
           ))}
@@ -1209,7 +1674,11 @@ export default function ARSolarSystem() {
             </span>
 
             <button
-              onClick={resetControls}
+              onClick={() => {
+                stopVoice()
+                setSelectedPlanet(null)
+              }}
+              aria-label="Close planet information"
               style={{
                 background: "transparent",
                 color: "white",
@@ -1241,6 +1710,56 @@ export default function ARSolarSystem() {
           >
             {selectedPlanet.description}
           </p>
+
+          {/* VOICE EXPLANATION CONTROLS */}
+          <div
+            style={{
+              display: "flex",
+              gap: 8,
+              margin: "12px 0",
+            }}
+          >
+            <button
+              onClick={() => speakPlanet(selectedPlanet)}
+              disabled={isSpeaking}
+              style={{
+                ...buttonStyle("#087cff"),
+                flex: 1,
+                padding: "10px 8px",
+                fontSize: 11,
+                opacity: isSpeaking ? 0.55 : 1,
+                cursor: isSpeaking ? "not-allowed" : "pointer",
+              }}
+            >
+              {isSpeaking ? "🔊 Speaking..." : "🔊 Listen Explanation"}
+            </button>
+
+            <button
+              onClick={stopVoice}
+              disabled={!isSpeaking}
+              style={{
+                ...buttonStyle("#dc2626"),
+                padding: "10px 12px",
+                fontSize: 11,
+                opacity: isSpeaking ? 1 : 0.45,
+                cursor: isSpeaking ? "pointer" : "not-allowed",
+              }}
+            >
+              ■ Stop
+            </button>
+          </div>
+
+          {voiceError && (
+            <p
+              style={{
+                color: "#fca5a5",
+                fontSize: 10,
+                margin: "5px 0 10px",
+              }}
+            >
+              {voiceError}
+            </p>
+          )}
 
           {[
             ["DIAMETER", selectedPlanet.diameter],
@@ -1278,8 +1797,75 @@ export default function ARSolarSystem() {
         </div>
       )}
 
+      {/* ZOOM AND ROTATION CONTROLS */}
+      {started && targetFound && (
+        <div
+          style={{
+            position: "absolute",
+            bottom: 132,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 20,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            flexWrap: "wrap",
+            gap: 7,
+            width: "min(94%, 430px)",
+            padding: 9,
+            borderRadius: 13,
+            border: "1px solid #ffffff35",
+            background: "rgba(3, 12, 30, 0.92)",
+            backdropFilter: "blur(10px)",
+          }}
+        >
+          <button
+            onClick={() => changeZoom("out")}
+            style={smallButtonStyle}
+            aria-label="Zoom out"
+          >
+            − Zoom
+          </button>
+
+          <span
+            style={{
+              color: "#9bd7ff",
+              fontSize: 10,
+              minWidth: 38,
+              textAlign: "center",
+            }}
+          >
+            {Math.round(zoom * 100)}%
+          </span>
+
+          <button
+            onClick={() => changeZoom("in")}
+            style={smallButtonStyle}
+            aria-label="Zoom in"
+          >
+            + Zoom
+          </button>
+
+          <button
+            onClick={() => rotateSolarSystem("left")}
+            style={smallButtonStyle}
+            aria-label="Rotate left"
+          >
+            ↶ Rotate
+          </button>
+
+          <button
+            onClick={() => rotateSolarSystem("right")}
+            style={smallButtonStyle}
+            aria-label="Rotate right"
+          >
+            Rotate ↷
+          </button>
+        </div>
+      )}
+
       {/* ANIMATION CONTROLS */}
-      {started && (
+      {started && targetFound && (
         <div
           style={{
             position: "absolute",
@@ -1297,16 +1883,32 @@ export default function ARSolarSystem() {
           }}
         >
           <button
-            onClick={() => setPaused(!paused)}
+            onClick={() => {
+              const nextPaused = !pausedRef.current
+
+              pausedRef.current = nextPaused
+              setPaused(nextPaused)
+            }}
             style={smallButtonStyle}
+            aria-label={
+              paused
+                ? "Resume planet animation"
+                : "Pause planet animation"
+            }
           >
             {paused ? "▶ Resume" : "Ⅱ Pause"}
           </button>
 
           <button
-            onClick={() =>
-              setSpeed(Math.max(0.25, speed / 2))
-            }
+            onClick={() => {
+              const nextSpeed = Math.max(
+                0.25,
+                speedRef.current / 2
+              )
+
+              speedRef.current = nextSpeed
+              setSpeed(nextSpeed)
+            }}
             style={smallButtonStyle}
           >
             −
@@ -1324,24 +1926,181 @@ export default function ARSolarSystem() {
           </span>
 
           <button
-            onClick={() =>
-              setSpeed(Math.min(4, speed * 2))
-            }
+            onClick={() => {
+              const nextSpeed = Math.min(
+                4,
+                speedRef.current * 2
+              )
+
+              speedRef.current = nextSpeed
+              setSpeed(nextSpeed)
+            }}
             style={smallButtonStyle}
           >
             +
           </button>
 
           <button
-            onClick={() => {
-              setPaused(false)
-              setSpeed(1)
-              resetControls()
-            }}
+            onClick={resetControls}
             style={smallButtonStyle}
+            aria-label="Reset zoom, rotation and animation"
           >
             Reset
           </button>
+        </div>
+      )}
+
+      {/* CAMERA SCANNING GUIDE */}
+      {started && !targetFound && !error && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 10,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            pointerEvents: "none",
+            padding: 24,
+          }}
+        >
+          <div
+            style={{
+              width: "min(72vw, 360px)",
+              textAlign: "center",
+            }}
+          >
+            <div
+              style={{
+                position: "relative",
+                width: "100%",
+                aspectRatio: "1 / 0.72",
+                border: "2px solid rgba(80, 190, 255, 0.95)",
+                borderRadius: 22,
+                boxShadow:
+                  "0 0 22px rgba(0, 145, 255, 0.38), inset 0 0 22px rgba(0, 145, 255, 0.12)",
+                background: "rgba(0, 30, 65, 0.08)",
+              }}
+            >
+              {[
+                {
+                  top: -2,
+                  left: -2,
+                  borderTop: "5px solid #72d7ff",
+                  borderLeft: "5px solid #72d7ff",
+                },
+                {
+                  top: -2,
+                  right: -2,
+                  borderTop: "5px solid #72d7ff",
+                  borderRight: "5px solid #72d7ff",
+                },
+                {
+                  bottom: -2,
+                  left: -2,
+                  borderBottom: "5px solid #72d7ff",
+                  borderLeft: "5px solid #72d7ff",
+                },
+                {
+                  bottom: -2,
+                  right: -2,
+                  borderBottom: "5px solid #72d7ff",
+                  borderRight: "5px solid #72d7ff",
+                },
+              ].map((corner, index) => (
+                <div
+                  key={index}
+                  style={{
+                    position: "absolute",
+                    width: 28,
+                    height: 28,
+                    ...corner,
+                    borderRadius: 4,
+                  }}
+                />
+              ))}
+
+              <div
+                style={{
+                  position: "absolute",
+                  left: "7%",
+                  right: "7%",
+                  top: "50%",
+                  height: 2,
+                  background:
+                    "linear-gradient(90deg, transparent, #6ed7ff, transparent)",
+                  boxShadow: "0 0 12px #35bfff",
+                  animation: "scanLine 2s ease-in-out infinite",
+                }}
+              />
+
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#c9efff",
+                  fontSize: 12,
+                  letterSpacing: 1,
+                  textShadow: "0 0 10px #008cff",
+                }}
+              >
+                ALIGN IMAGE INSIDE FRAME
+              </div>
+            </div>
+
+            <p
+              style={{
+                margin: "18px 0 5px",
+                color: "white",
+                fontSize: 15,
+                fontWeight: 700,
+                textShadow: "0 2px 10px #000",
+              }}
+            >
+              Searching for target image...
+            </p>
+
+            <p
+              style={{
+                margin: 0,
+                color: "#c5dfff",
+                fontSize: 12,
+                lineHeight: 1.5,
+                textShadow: "0 2px 8px #000",
+              }}
+            >
+              Move your camera slowly and keep the complete
+              Solar System image in view.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* TARGET DETECTED FEEDBACK */}
+      {started && targetFound && (
+        <div
+          style={{
+            position: "absolute",
+            top: 150,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 18,
+            padding: "9px 15px",
+            borderRadius: 30,
+            border: "1px solid rgba(74, 222, 128, 0.65)",
+            background: "rgba(5, 55, 35, 0.88)",
+            color: "#bbf7d0",
+            fontSize: 12,
+            fontWeight: 700,
+            boxShadow: "0 0 18px rgba(34, 197, 94, 0.2)",
+            pointerEvents: "none",
+            whiteSpace: "nowrap",
+          }}
+        >
+          ✓ TARGET DETECTED · SOLAR SYSTEM ACTIVE
         </div>
       )}
 
@@ -1356,8 +2115,12 @@ export default function ARSolarSystem() {
           maxWidth: 500,
           padding: 12,
           borderRadius: 10,
-          background: "rgba(0,0,0,0.82)",
-          border: "1px solid #ffffff30",
+          background: targetFound
+            ? "rgba(5, 55, 35, 0.88)"
+            : "rgba(0,0,0,0.82)",
+          border: targetFound
+            ? "1px solid #4ade8070"
+            : "1px solid #ffffff30",
           color: "white",
           textAlign: "center",
           fontSize: 12,
@@ -1366,6 +2129,283 @@ export default function ARSolarSystem() {
       >
         {status}
       </div>
+
+      {/* INTERACTIVE SOLAR SYSTEM QUIZ */}
+      {quizOpen && started && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            zIndex: 40,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 18,
+            background: "rgba(0, 5, 18, 0.72)",
+            backdropFilter: "blur(5px)",
+          }}
+        >
+          <div
+            style={{
+              width: "min(460px, 100%)",
+              maxHeight: "80vh",
+              overflowY: "auto",
+              padding: 22,
+              borderRadius: 18,
+              border: "1px solid #60a5fa88",
+              background: "linear-gradient(145deg, #071a35, #10102d)",
+              boxShadow: "0 18px 60px #0009",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 12,
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    color: "#93c5fd",
+                    fontSize: 10,
+                    letterSpacing: 2,
+                  }}
+                >
+                  KNOW YOUR UNIVERSE
+                </div>
+
+                <h2
+                  style={{
+                    margin: "5px 0 0",
+                    fontSize: 22,
+                  }}
+                >
+                  Solar System Quiz
+                </h2>
+              </div>
+
+              <button
+                onClick={() => setQuizOpen(false)}
+                aria-label="Close quiz"
+                style={{
+                  ...smallButtonStyle,
+                  fontSize: 20,
+                }}
+              >
+                ×
+              </button>
+            </div>
+
+            {quizFinished ? (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "28px 5px 10px",
+                }}
+              >
+                <div style={{ fontSize: 48 }}>🏆</div>
+
+                <h3
+                  style={{
+                    fontSize: 24,
+                    margin: "12px 0",
+                  }}
+                >
+                  Quiz completed!
+                </h3>
+
+                <p
+                  style={{
+                    color: "#bfdbfe",
+                    fontSize: 16,
+                  }}
+                >
+                  Your score:{" "}
+                  <strong>
+                    {quizScore} / {SOLAR_QUIZ.length}
+                  </strong>
+                </p>
+
+                <p
+                  style={{
+                    color: "#a9bdd7",
+                    fontSize: 12,
+                  }}
+                >
+                  {quizScore === SOLAR_QUIZ.length
+                    ? "Excellent! You are a Solar System expert."
+                    : "Great effort! Try again to improve your score."}
+                </p>
+
+                <button
+                  onClick={resetQuiz}
+                  style={buttonStyle("#087cff")}
+                >
+                  Try Again
+                </button>
+              </div>
+            ) : (
+              <div style={{ marginTop: 22 }}>
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    color: "#93c5fd",
+                    fontSize: 11,
+                    marginBottom: 9,
+                  }}
+                >
+                  <span>
+                    QUESTION {quizIndex + 1} OF {SOLAR_QUIZ.length}
+                  </span>
+
+                  <span>SCORE: {quizScore}</span>
+                </div>
+
+                <div
+                  style={{
+                    height: 5,
+                    borderRadius: 5,
+                    background: "#ffffff20",
+                    overflow: "hidden",
+                    marginBottom: 20,
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${
+                        ((quizIndex + 1) / SOLAR_QUIZ.length) * 100
+                      }%`,
+                      background: "#38bdf8",
+                    }}
+                  />
+                </div>
+
+                <h3
+                  style={{
+                    fontSize: 18,
+                    lineHeight: 1.5,
+                    marginBottom: 18,
+                  }}
+                >
+                  {SOLAR_QUIZ[quizIndex].question}
+                </h3>
+
+                <div
+                  style={{
+                    display: "grid",
+                    gap: 9,
+                  }}
+                >
+                  {SOLAR_QUIZ[quizIndex].options.map(
+                    (option, index) => {
+                      const isCorrect =
+                        index === SOLAR_QUIZ[quizIndex].answer
+
+                      const isChosen = quizAnswer === index
+
+                      return (
+                        <button
+                          key={option}
+                          onClick={() => answerQuiz(index)}
+                          disabled={quizAnswer !== null}
+                          style={{
+                            padding: "12px 14px",
+                            textAlign: "left",
+                            borderRadius: 10,
+                            border:
+                              isCorrect && quizAnswer !== null
+                                ? "1px solid #4ade80"
+                                : isChosen
+                                  ? "1px solid #f87171"
+                                  : "1px solid #ffffff30",
+                            background:
+                              isCorrect && quizAnswer !== null
+                                ? "#14532d"
+                                : isChosen
+                                  ? "#7f1d1d"
+                                  : "#ffffff0d",
+                            color: "white",
+                            cursor:
+                              quizAnswer !== null
+                                ? "default"
+                                : "pointer",
+                            fontSize: 13,
+                          }}
+                        >
+                          {String.fromCharCode(65 + index)}. {option}
+
+                          {quizAnswer !== null && isCorrect
+                            ? " ✓"
+                            : ""}
+
+                          {isChosen && !isCorrect
+                            ? " ✕"
+                            : ""}
+                        </button>
+                      )
+                    }
+                  )}
+                </div>
+
+                {quizAnswer !== null && (
+                  <div
+                    style={{
+                      marginTop: 15,
+                      padding: 12,
+                      borderRadius: 10,
+                      background: "#ffffff10",
+                      color: "#dbeafe",
+                      fontSize: 12,
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    <strong
+                      style={{
+                        color:
+                          quizAnswer ===
+                          SOLAR_QUIZ[quizIndex].answer
+                            ? "#86efac"
+                            : "#fca5a5",
+                      }}
+                    >
+                      {quizAnswer === SOLAR_QUIZ[quizIndex].answer
+                        ? "Correct answer!"
+                        : "Not quite. The correct answer is " +
+                          SOLAR_QUIZ[quizIndex].options[
+                            SOLAR_QUIZ[quizIndex].answer
+                          ] +
+                          "."}
+                    </strong>
+
+                    <div style={{ marginTop: 5 }}>
+                      {SOLAR_QUIZ[quizIndex].explanation}
+                    </div>
+                  </div>
+                )}
+
+                {quizAnswer !== null && (
+                  <button
+                    onClick={nextQuizQuestion}
+                    style={{
+                      ...buttonStyle("#087cff"),
+                      width: "100%",
+                      marginTop: 16,
+                    }}
+                  >
+                    {quizIndex === SOLAR_QUIZ.length - 1
+                      ? "View Results"
+                      : "Next Question"}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* ERROR */}
       {error && (
